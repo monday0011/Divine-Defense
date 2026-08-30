@@ -1,0 +1,1196 @@
+-- ============================================================
+--  DIVINE AUTO DEFENSE  –  Standalone
+--  Full AP Protection: Balloon, Ragdoll, Rocket, Jail
+--  Aimbot auto actif uniquement quand Laser Cape équipée
+--  Seleção única: apenas uma ação por vez (exceto Full AP)
+-- ============================================================
+
+local Players           = game:GetService("Players")
+local RunService        = game:GetService("RunService")
+local StarterGui        = game:GetService("StarterGui")
+local TweenService      = game:GetService("TweenService")
+local UserInputService  = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace         = game:GetService("Workspace")
+local TeleportService   = game:GetService("TeleportService")
+local LocalPlayer       = Players.LocalPlayer
+
+local AUTH_GUID        = "f888ee6e-c86d-46e1-93d7-0639d6635d042"
+local BALLOON_COOLDOWN = 2
+
+-- ============================================================
+--  VARIÁVEIS GLOBAIS
+-- ============================================================
+autoDefense = false
+fullApProtection = false
+selectedAction = "balloon" -- balloon, ragdoll, rocket, jail
+useLaser = true
+settingsOpen = false
+isDivineMode = false
+
+-- ============================================================
+--  COULEURS DIVINE
+-- ============================================================
+local C = {
+    bg      = Color3.fromRGB(18,  18,  18),
+    panel   = Color3.fromRGB(26,  26,  26),
+    gold    = Color3.fromRGB(255, 215, 0),
+    goldLight = Color3.fromRGB(255, 230, 80),
+    white   = Color3.fromRGB(255, 255, 255),
+    grey    = Color3.fromRGB(200, 200, 200),
+    dark    = Color3.fromRGB( 50,  50,  50),
+    knobOff = Color3.fromRGB(180, 180, 180),
+    check   = Color3.fromRGB( 30, 200,  80),
+    divineBg = Color3.fromRGB(30,  28,  15),
+    divineStroke = Color3.fromRGB(255, 230, 80),
+}
+
+local twInfo = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local function addCorner(p, r) local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, r or 8) c.Parent = p end
+local function addStroke(p, col, th) local s = Instance.new("UIStroke") s.Color = col or C.gold s.Thickness = th or 1.5 s.Parent = p end
+
+-- ============================================================
+--  DIVINE MODE (UI)
+-- ============================================================
+local function activateDivineMode()
+    if isDivineMode then return end
+    isDivineMode = true
+    
+    main.BackgroundColor3 = C.divineBg
+    for _, child in ipairs(main:GetDescendants()) do
+        if child:IsA("UIStroke") then
+            child.Color = C.divineStroke
+        end
+    end
+    
+    titleLbl.Text = "☠ DIVINE PROTECTION ☠"
+    titleLbl.TextColor3 = C.divineStroke
+    statusLabel.Text = "☠ ACTIVE ☠"
+    statusLabel.TextColor3 = C.divineStroke
+    
+    task.spawn(function()
+        for i = 1, 5 do
+            TweenService:Create(main, TweenInfo.new(0.08), {
+                BackgroundColor3 = C.divineStroke
+            }):Play()
+            task.wait(0.08)
+            TweenService:Create(main, TweenInfo.new(0.08), {
+                BackgroundColor3 = C.divineBg
+            }):Play()
+            task.wait(0.08)
+        end
+    end)
+end
+
+-- ============================================================
+--  GUI
+-- ============================================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "DivineAutoDefenseUI"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.IgnoreGuiInset = true
+screenGui.DisplayOrder = 999
+screenGui.Parent = (gethui and gethui()) or LocalPlayer.PlayerGui
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 230, 0, 84)
+main.Position = UDim2.new(0.5, -115, 0, 60)
+main.BackgroundColor3 = C.bg
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.ClipsDescendants = false
+main.Parent = screenGui
+addCorner(main, 8)
+addStroke(main, C.gold, 1.5)
+
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Size = UDim2.new(1, -44, 0, 30)
+titleLbl.BackgroundTransparency = 1
+titleLbl.Text = "DIVINE AUTO DEFENSE"
+titleLbl.TextColor3 = C.gold
+titleLbl.TextSize = 12
+titleLbl.Font = Enum.Font.GothamBold
+titleLbl.Parent = main
+
+local sep = Instance.new("Frame")
+sep.Size = UDim2.new(1, -20, 0, 1)
+sep.Position = UDim2.new(0, 10, 0, 30)
+sep.BackgroundColor3 = C.gold
+sep.BackgroundTransparency = 0.7
+sep.BorderSizePixel = 0
+sep.Parent = main
+
+local gearBtn = Instance.new("TextButton")
+gearBtn.Size = UDim2.new(0, 30, 0, 30)
+gearBtn.Position = UDim2.new(1, -34, 0, 0)
+gearBtn.BackgroundTransparency = 1
+gearBtn.Text = "⚙"
+gearBtn.TextColor3 = C.gold
+gearBtn.TextSize = 16
+gearBtn.Font = Enum.Font.GothamBold
+gearBtn.Parent = main
+
+-- Status Label (Auto Defense)
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -90, 0, 38)
+statusLabel.Position = UDim2.new(0, 14, 0, 34)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Auto Defense"
+statusLabel.TextColor3 = C.grey
+statusLabel.TextSize = 12
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.Parent = main
+
+-- Toggle Auto Defense
+local pillBg = Instance.new("Frame")
+pillBg.Size = UDim2.new(0, 52, 0, 26)
+pillBg.Position = UDim2.new(1, -66, 0, 47)
+pillBg.BackgroundColor3 = C.dark
+pillBg.BorderSizePixel = 0
+pillBg.Parent = main
+addCorner(pillBg, 99)
+
+local knob = Instance.new("Frame")
+knob.Size = UDim2.new(0, 20, 0, 20)
+knob.Position = UDim2.new(0, 3, 0.5, -10)
+knob.BackgroundColor3 = C.knobOff
+knob.BorderSizePixel = 0
+knob.Parent = pillBg
+addCorner(knob, 99)
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(1, 0, 1, 0)
+toggleBtn.BackgroundTransparency = 1
+toggleBtn.Text = ""
+toggleBtn.Parent = pillBg
+
+-- ============================================================
+--  SETTINGS PANEL (ENGENHAGEM)
+-- ============================================================
+local settingsPanel = Instance.new("Frame")
+settingsPanel.Size = UDim2.new(0, 230, 0, 220)
+settingsPanel.Position = UDim2.new(0, 0, 1, 6)
+settingsPanel.BackgroundColor3 = C.panel
+settingsPanel.BorderSizePixel = 0
+settingsPanel.Visible = false
+settingsPanel.Parent = main
+addCorner(settingsPanel, 8)
+addStroke(settingsPanel, C.gold, 1.2)
+
+local settingsTitle = Instance.new("TextLabel")
+settingsTitle.Size = UDim2.new(1, 0, 0, 26)
+settingsTitle.BackgroundTransparency = 1
+settingsTitle.Text = "ACTIONS"
+settingsTitle.TextColor3 = C.gold
+settingsTitle.TextSize = 11
+settingsTitle.Font = Enum.Font.GothamBold
+settingsTitle.Parent = settingsPanel
+
+local sepS = Instance.new("Frame")
+sepS.Size = UDim2.new(1, -20, 0, 1)
+sepS.Position = UDim2.new(0, 10, 0, 26)
+sepS.BackgroundColor3 = C.gold
+sepS.BackgroundTransparency = 0.7
+sepS.BorderSizePixel = 0
+sepS.Parent = settingsPanel
+
+-- ============================================================
+--  VARIÁVEIS PARA OS BOTÕES
+-- ============================================================
+local actionButtons = {}
+local actionLabels = {}
+local actionBoxes = {}
+local actionTicks = {}
+
+-- ============================================================
+--  FUNÇÃO PARA ATUALIZAR BOTÕES
+-- ============================================================
+local function updateButtons(selected)
+    for action, data in pairs(actionButtons) do
+        local isSelected = (action == selected)
+        if data.lbl then
+            data.lbl.TextColor3 = isSelected and C.white or C.grey
+        end
+        if data.box then
+            data.box.BackgroundColor3 = isSelected and C.check or C.dark
+        end
+        if data.tick then
+            data.tick.Visible = isSelected
+        end
+    end
+end
+
+-- ============================================================
+--  FUNÇÃO PARA CRIAR BOTÃO DE AÇÃO (seleção única)
+-- ============================================================
+local function createActionRow(parent, yPos, labelText, actionName, emoji)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -20, 0, 26)
+    row.Position = UDim2.new(0, 10, 0, yPos)
+    row.BackgroundTransparency = 1
+    row.Parent = parent
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -36, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = emoji .. " " .. labelText
+    lbl.TextColor3 = (selectedAction == actionName) and C.white or C.grey
+    lbl.TextSize = 12
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = row
+
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(0, 20, 0, 20)
+    box.Position = UDim2.new(1, -20, 0.5, -10)
+    box.BackgroundColor3 = (selectedAction == actionName) and C.check or C.dark
+    box.BorderSizePixel = 0
+    box.Parent = row
+    addCorner(box, 4)
+    addStroke(box, C.gold, 1)
+
+    local tick = Instance.new("TextLabel")
+    tick.Size = UDim2.new(1, 0, 1, 0)
+    tick.BackgroundTransparency = 1
+    tick.Text = "✓"
+    tick.TextColor3 = C.white
+    tick.TextSize = 13
+    tick.Font = Enum.Font.GothamBold
+    tick.Visible = (selectedAction == actionName)
+    tick.Parent = box
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.ZIndex = 10
+    btn.Parent = row
+
+    -- Armazena referências
+    actionButtons[actionName] = { lbl = lbl, box = box, tick = tick, row = row }
+    actionLabels[actionName] = lbl
+    actionBoxes[actionName] = box
+    actionTicks[actionName] = tick
+
+    btn.MouseButton1Click:Connect(function()
+        -- Se Full AP Protection estiver ativado, desativa ele primeiro
+        if fullApProtection then
+            fullApProtection = false
+            fullBox.BackgroundColor3 = C.dark
+            fullTick.Visible = false
+            fullLbl.TextColor3 = C.grey
+        end
+        
+        -- Seleciona a ação
+        selectedAction = actionName
+        
+        -- Atualiza todos os botões
+        updateButtons(selectedAction)
+        
+        print("[Divine] Ação selecionada: " .. labelText)
+    end)
+
+    return row
+end
+
+-- Cria os botões de ação
+createActionRow(settingsPanel, 30, "Balloon", "balloon", "🎈")
+createActionRow(settingsPanel, 58, "Ragdoll", "ragdoll", "🤸")
+createActionRow(settingsPanel, 86, "Rocket", "rocket", "🚀")
+createActionRow(settingsPanel, 114, "Jail", "jail", "🔒")
+
+-- ============================================================
+--  LASER CAPE (checkbox separado)
+-- ============================================================
+local laserRow = Instance.new("Frame")
+laserRow.Size = UDim2.new(1, -20, 0, 26)
+laserRow.Position = UDim2.new(0, 10, 0, 142)
+laserRow.BackgroundTransparency = 1
+laserRow.Parent = settingsPanel
+
+local laserLbl = Instance.new("TextLabel")
+laserLbl.Size = UDim2.new(1, -36, 1, 0)
+laserLbl.BackgroundTransparency = 1
+laserLbl.Text = "⚡ Laser Cape"
+laserLbl.TextColor3 = useLaser and C.white or C.grey
+laserLbl.TextSize = 12
+laserLbl.Font = Enum.Font.Gotham
+laserLbl.TextXAlignment = Enum.TextXAlignment.Left
+laserLbl.Parent = laserRow
+
+local laserBox = Instance.new("Frame")
+laserBox.Size = UDim2.new(0, 20, 0, 20)
+laserBox.Position = UDim2.new(1, -20, 0.5, -10)
+laserBox.BackgroundColor3 = useLaser and C.check or C.dark
+laserBox.BorderSizePixel = 0
+laserBox.Parent = laserRow
+addCorner(laserBox, 4)
+addStroke(laserBox, C.gold, 1)
+
+local laserTick = Instance.new("TextLabel")
+laserTick.Size = UDim2.new(1, 0, 1, 0)
+laserTick.BackgroundTransparency = 1
+laserTick.Text = "✓"
+laserTick.TextColor3 = C.white
+laserTick.TextSize = 13
+laserTick.Font = Enum.Font.GothamBold
+laserTick.Visible = useLaser
+laserTick.Parent = laserBox
+
+local laserBtn = Instance.new("TextButton")
+laserBtn.Size = UDim2.new(1, 0, 1, 0)
+laserBtn.BackgroundTransparency = 1
+laserBtn.Text = ""
+laserBtn.ZIndex = 10
+laserBtn.Parent = laserRow
+
+laserBtn.MouseButton1Click:Connect(function()
+    useLaser = not useLaser
+    laserBox.BackgroundColor3 = useLaser and C.check or C.dark
+    laserTick.Visible = useLaser
+    laserLbl.TextColor3 = useLaser and C.white or C.grey
+    print("[Divine] Laser: " .. tostring(useLaser))
+end)
+
+-- ============================================================
+--  FULL AP PROTECTION TOGGLE
+-- ============================================================
+local fullRow = Instance.new("Frame")
+fullRow.Size = UDim2.new(1, -20, 0, 26)
+fullRow.Position = UDim2.new(0, 10, 0, 170)
+fullRow.BackgroundTransparency = 1
+fullRow.Parent = settingsPanel
+
+local fullLbl = Instance.new("TextLabel")
+fullLbl.Size = UDim2.new(1, -36, 1, 0)
+fullLbl.BackgroundTransparency = 1
+fullLbl.Text = "⚡ Full AP Protection"
+fullLbl.TextColor3 = C.grey
+fullLbl.TextSize = 12
+fullLbl.Font = Enum.Font.Gotham
+fullLbl.TextXAlignment = Enum.TextXAlignment.Left
+fullLbl.Parent = fullRow
+
+local fullBox = Instance.new("Frame")
+fullBox.Size = UDim2.new(0, 20, 0, 20)
+fullBox.Position = UDim2.new(1, -20, 0.5, -10)
+fullBox.BackgroundColor3 = C.dark
+fullBox.BorderSizePixel = 0
+fullBox.Parent = fullRow
+addCorner(fullBox, 4)
+addStroke(fullBox, C.gold, 1)
+
+local fullTick = Instance.new("TextLabel")
+fullTick.Size = UDim2.new(1, 0, 1, 0)
+fullTick.BackgroundTransparency = 1
+fullTick.Text = "✓"
+fullTick.TextColor3 = C.white
+fullTick.TextSize = 13
+fullTick.Font = Enum.Font.GothamBold
+fullTick.Visible = false
+fullTick.Parent = fullBox
+
+local fullBtn = Instance.new("TextButton")
+fullBtn.Size = UDim2.new(1, 0, 1, 0)
+fullBtn.BackgroundTransparency = 1
+fullBtn.Text = ""
+fullBtn.ZIndex = 10
+fullBtn.Parent = fullRow
+
+fullBtn.MouseButton1Click:Connect(function()
+    fullApProtection = not fullApProtection
+    
+    if fullApProtection then
+        -- Ativa Full AP Protection
+        fullBox.BackgroundColor3 = C.check
+        fullTick.Visible = true
+        fullLbl.TextColor3 = C.white
+        
+        -- Desativa todos os botões individuais
+        for action, data in pairs(actionButtons) do
+            if data.lbl then
+                data.lbl.TextColor3 = C.grey
+            end
+            if data.box then
+                data.box.BackgroundColor3 = C.dark
+            end
+            if data.tick then
+                data.tick.Visible = false
+            end
+        end
+        
+        activateDivineMode()
+        print("[Divine] Full AP Protection ATIVADO!")
+    else
+        -- Desativa Full AP Protection
+        fullBox.BackgroundColor3 = C.dark
+        fullTick.Visible = false
+        fullLbl.TextColor3 = C.grey
+        
+        -- Restaura a seleção para Balloon
+        selectedAction = "balloon"
+        updateButtons(selectedAction)
+        print("[Divine] Full AP Protection DESATIVADO")
+    end
+end)
+
+-- Info sobre o Full AP Protection
+local infoText = Instance.new("TextLabel")
+infoText.Size = UDim2.new(1, -20, 0, 16)
+infoText.Position = UDim2.new(0, 10, 0, 200)
+infoText.BackgroundTransparency = 1
+infoText.Text = "🎈 Balloon  •  🤸 Ragdoll  •  🚀 Rocket  •  🔒 Jail"
+infoText.TextColor3 = C.gold
+infoText.TextSize = 9
+infoText.Font = Enum.Font.Gotham
+infoText.TextXAlignment = Enum.TextXAlignment.Center
+infoText.Parent = settingsPanel
+
+-- ============================================================
+--  TOGGLES
+-- ============================================================
+local function setToggle(state)
+    autoDefense = state
+    if state then
+        TweenService:Create(pillBg, twInfo, { BackgroundColor3 = C.gold }):Play()
+        TweenService:Create(knob, twInfo, { Position = UDim2.new(0, 29, 0.5, -10), BackgroundColor3 = C.white }):Play()
+        statusLabel.TextColor3 = C.white
+    else
+        TweenService:Create(pillBg, twInfo, { BackgroundColor3 = C.dark }):Play()
+        TweenService:Create(knob, twInfo, { Position = UDim2.new(0, 3, 0.5, -10), BackgroundColor3 = C.knobOff }):Play()
+        statusLabel.TextColor3 = C.grey
+    end
+end
+
+toggleBtn.MouseButton1Click:Connect(function() setToggle(not autoDefense) end)
+
+gearBtn.MouseButton1Click:Connect(function()
+    settingsOpen = not settingsOpen
+    settingsPanel.Visible = settingsOpen
+    gearBtn.TextColor3 = settingsOpen and C.white or C.gold
+end)
+
+-- ============================================================
+--  FUNÇÕES DO NEXA QUICK PANEL
+-- ============================================================
+local function findAdminPanel()
+    return LocalPlayer.PlayerGui:FindFirstChild("AdminPanel")
+end
+
+local function findPlayerButton(targetPlayer)
+    local adminPanel = findAdminPanel()
+    if not adminPanel then return nil end
+    for _, desc in pairs(adminPanel:GetDescendants()) do
+        if desc:IsA("TextButton") or desc:IsA("ImageButton") then
+            local t = ""
+            if desc:IsA("TextButton") then
+                t = desc.Text
+            else
+                local lbl = desc:FindFirstChildWhichIsA("TextLabel", true)
+                if lbl then t = lbl.Text end
+            end
+            if t == targetPlayer.DisplayName or string.find(t, targetPlayer.DisplayName) or t == targetPlayer.Name or string.find(t, targetPlayer.Name) then
+                return desc
+            end
+        end
+    end
+    return nil
+end
+
+local function getCommandButtons()
+    local btns = {}
+    local adminPanel = findAdminPanel()
+    if not adminPanel then return btns end
+    for _, desc in pairs(adminPanel:GetDescendants()) do
+        if desc:IsA("TextButton") or desc:IsA("ImageButton") then
+            local t = ""
+            if desc:IsA("TextButton") then
+                t = desc.Text
+            else
+                local lbl = desc:FindFirstChildWhichIsA("TextLabel", true)
+                if lbl then t = lbl.Text end
+            end
+            if t and t ~= "" and (t:match("^:") or t:match("^;")) then
+                table.insert(btns, { button = desc, name = t })
+            end
+        end
+    end
+    return btns
+end
+
+local function clickButton(button)
+    pcall(function() button.MouseButton1Click:Fire() end)
+    pcall(function() button.Activated:Fire() end)
+    pcall(function()
+        if getconnections then
+            for _, cx in pairs(getconnections(button.MouseButton1Click)) do cx:Fire() end
+            for _, cx in pairs(getconnections(button.Activated)) do cx:Fire() end
+        end
+    end)
+end
+
+local function isExactCommand(buttonName, expectedCmdName)
+    local bName = string.lower(string.match(buttonName, "^%s*(.-)%s*$") or buttonName)
+    local cmdName = string.lower(expectedCmdName)
+    if bName == cmdName or bName == ":" .. cmdName or bName == ";" .. cmdName then return true end
+    if string.match(bName, "^[:;]?" .. cmdName .. "$") or string.match(bName, "^[:;]?" .. cmdName .. "%s") then return true end
+    return false
+end
+
+local function triggerCommand(targetPlayer, commandName)
+    if not targetPlayer or not targetPlayer.Parent then return end
+    if not findAdminPanel() then return end
+
+    local nexaGui = LocalPlayer.PlayerGui:FindFirstChild("Nexa SCRIPT")
+    if nexaGui then
+        local quickPanel = nexaGui:FindFirstChild("QuickAPPanel")
+        if quickPanel then
+            local playerRow = quickPanel:FindFirstChild("QAP_" .. targetPlayer.Name)
+            if playerRow then
+                local cmdBtn = playerRow:FindFirstChild("Cmd_" .. commandName)
+                if cmdBtn then
+                    pcall(function() cmdBtn.MouseButton1Click:Fire() end)
+                    pcall(function() cmdBtn.Activated:Fire() end)
+                    return true
+                end
+            end
+        end
+    end
+
+    for _, cBtn in ipairs(getCommandButtons()) do
+        if isExactCommand(cBtn.name, commandName) then
+            clickButton(cBtn.button)
+            task.wait(0.01)
+            local pBtn = findPlayerButton(targetPlayer)
+            if pBtn then clickButton(pBtn) end
+            return true
+        end
+    end
+    return false
+end
+
+local function triggerBalloon(targetPlayer)
+    return triggerCommand(targetPlayer, "balloon")
+end
+
+local function triggerRagdoll(targetPlayer)
+    return triggerCommand(targetPlayer, "ragdoll")
+end
+
+local function triggerRocket(targetPlayer)
+    return triggerCommand(targetPlayer, "rocket")
+end
+
+local function triggerJail(targetPlayer)
+    return triggerCommand(targetPlayer, "jail")
+end
+
+-- ============================================================
+--  LASER CAPE
+-- ============================================================
+local function triggerLaser()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local laserTool = nil
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    if bp then
+        for _, t in ipairs(bp:GetChildren()) do
+            if t:IsA("Tool") and t.Name == "Laser Cape" then
+                laserTool = t
+                break
+            end
+        end
+    end
+    if not laserTool then
+        for _, t in ipairs(char:GetChildren()) do
+            if t:IsA("Tool") and t.Name == "Laser Cape" then
+                laserTool = t
+                break
+            end
+        end
+    end
+    if not laserTool then return end
+    if laserTool.Parent ~= char then
+        pcall(function() hum:EquipTool(laserTool) end)
+        task.wait(0.05)
+    end
+    pcall(function() laserTool:Activate() end)
+end
+
+-- ============================================================
+--  FIND MA BASE
+-- ============================================================
+local _myPlot = nil
+
+local function findMyPlot()
+    if _myPlot and _myPlot.Parent then return _myPlot end
+    local target = LocalPlayer.DisplayName .. "'s Base"
+    local plots = workspace:FindFirstChild("Plots")
+    if not plots then return nil end
+    for _, plot in pairs(plots:GetChildren()) do
+        local ok, label = pcall(function()
+            return plot.PlotSign.SurfaceGui.Frame.TextLabel
+        end)
+        if ok and label and label.Text == target then
+            _myPlot = plot
+            return plot
+        end
+    end
+    return nil
+end
+
+local function isInMyBase(p)
+    local plot = findMyPlot()
+    if not plot then return false end
+    local char = p.Character
+    if not char then return false end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+    local ok, cf, size = pcall(function() return plot:GetBoundingBox() end)
+    if not ok then return false end
+    local lp = cf:PointToObjectSpace(root.Position)
+    return math.abs(lp.X) <= size.X / 2 and math.abs(lp.Y) <= size.Y / 2 and math.abs(lp.Z) <= size.Z / 2
+end
+
+-- ============================================================
+--  AIMBOT
+-- ============================================================
+do
+    local aimRemoteIndex = {}
+    local aimRemoteObjects = {}
+    local aimLastShot = 0
+    local aimConnections = {}
+    local toolConn = nil
+
+    local AIM_TARGET_PARTS = { "HumanoidRootPart", "UpperTorso", "Torso", "Head" }
+    local AIM_MAX_DISTANCE = 800
+    local AIM_LEAD_TIME = 0.18
+
+    local function resolveUseItemRemote()
+        local cached = _G._FH_UseItemRemote
+        if typeof(cached) == "Instance" and cached.Parent then return cached end
+        local _getconnections = getconnections
+        local _getconstants = (debug and debug.getconstants) or getconstants
+        if type(_getconnections) ~= "function" or type(_getconstants) ~= "function" then return nil end
+        local ok, netFolder = pcall(function()
+            return ReplicatedStorage:WaitForChild("Packages", 15):WaitForChild("Net", 15)
+        end)
+        if not ok or not netFolder then return nil end
+        local found
+        for _, r in ipairs(netFolder:GetChildren()) do
+            if r:IsA("RemoteEvent") and not found then
+                local okc, conns = pcall(_getconnections, r.OnClientEvent)
+                if okc and conns then
+                    for _, c in ipairs(conns) do
+                        if type(c.Function) == "function" then
+                            local okk, consts = pcall(_getconstants, c.Function)
+                            if okk and consts then
+                                for _, k in ipairs(consts) do
+                                    if k == "PaintballHitted" then found = r; break end
+                                end
+                            end
+                        end
+                        if found then break end
+                    end
+                end
+            end
+            if found then break end
+        end
+        if found then _G._FH_UseItemRemote = found end
+        return found
+    end
+
+    local function initRemotes()
+        local ok, children = pcall(function()
+            return ReplicatedStorage:WaitForChild("Packages"):WaitForChild("Net"):GetChildren()
+        end)
+        if not ok or not children then return end
+        aimRemoteIndex = {}
+        aimRemoteObjects = {}
+        for i, obj in ipairs(children) do
+            if obj:IsA("RemoteEvent") then
+                local nextObj = children[i + 1]
+                if nextObj then
+                    aimRemoteIndex[obj.Name] = i + 1
+                    aimRemoteObjects[i + 1] = nextObj
+                end
+            end
+        end
+    end
+
+    local function fireRemote(name, ...)
+        if name == "RE/UseItem" or name == "UseItem" then
+            local r = resolveUseItemRemote()
+            if r then r:FireServer(...); return true end
+        end
+        local index = aimRemoteIndex[name]
+        if index and aimRemoteObjects[index] then
+            aimRemoteObjects[index]:FireServer(...); return true
+        end
+        return false
+    end
+
+    local function isAlive(char)
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        return hum and hum.Health > 0
+    end
+
+    local function getNearestPlayer()
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return nil end
+        local closest, bestDist = nil, AIM_MAX_DISTANCE
+        for _, plr in pairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local c = plr.Character
+                local rp = c and c:FindFirstChild("HumanoidRootPart")
+                if rp and isAlive(c) then
+                    local d = (rp.Position - hrp.Position).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        closest = plr
+                    end
+                end
+            end
+        end
+        return closest
+    end
+
+    local function getBestPart(character)
+        for _, name in pairs(AIM_TARGET_PARTS) do
+            local p = character:FindFirstChild(name)
+            if p then return p end
+        end
+        return nil
+    end
+
+    local function shoot()
+        local target = getNearestPlayer()
+        if not target then return end
+        local char = target.Character
+        if not char or not isAlive(char) then return end
+        local part = getBestPart(char)
+        if not part then return end
+        local vel = Vector3.zero
+        pcall(function()
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if hrp then vel = hrp.Velocity or Vector3.zero end
+        end)
+        local targetPos = part.Position + Vector3.new(0, 0.5, 0) + vel * AIM_LEAD_TIME
+        if not (aimRemoteIndex["RE/UseItem"] or aimRemoteIndex["UseItem"]) then initRemotes() end
+        local ok = fireRemote("RE/UseItem", targetPos, part)
+        if not ok then initRemotes()
+        fireRemote("RE/UseItem", targetPos, part) end
+    end
+
+    local function tryShoot()
+        local now = tick()
+        if now - aimLastShot < 0.04 then return end
+        aimLastShot = now
+        shoot()
+    end
+
+    local function hookLaserCape(tool)
+        for _, c in ipairs(aimConnections) do pcall(c.Disconnect, c) end
+        aimConnections = {}
+        initRemotes()
+        table.insert(aimConnections, tool.Activated:Connect(tryShoot))
+        table.insert(aimConnections, UserInputService.InputBegan:Connect(function(input, gp)
+            if gp then return end
+            local c = LocalPlayer.Character
+            local equipped = c and c:FindFirstChildOfClass("Tool")
+            if not (equipped and equipped.Name == "Laser Cape") then return end
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or
+                input.UserInputType == Enum.UserInputType.Touch then
+                tryShoot()
+            end
+        end))
+    end
+
+    local function stopAimConnections()
+        for _, c in ipairs(aimConnections) do pcall(c.Disconnect, c) end
+        aimConnections = {}
+    end
+
+    local function watchCharacter(char)
+        if toolConn then pcall(toolConn.Disconnect, toolConn) end
+        local existing = char:FindFirstChildOfClass("Tool")
+        if existing and existing.Name == "Laser Cape" then
+            hookLaserCape(existing)
+        end
+        toolConn = char.ChildAdded:Connect(function(child)
+            if child:IsA("Tool") and child.Name == "Laser Cape" then
+                hookLaserCape(child)
+            end
+        end)
+        char.ChildRemoved:Connect(function(child)
+            if child:IsA("Tool") and child.Name == "Laser Cape" then
+                stopAimConnections()
+            end
+        end)
+    end
+
+    if LocalPlayer.Character then watchCharacter(LocalPlayer.Character) end
+    LocalPlayer.CharacterAdded:Connect(watchCharacter)
+end
+
+-- ============================================================
+--  VARIÁVEIS DE CONTROLE
+-- ============================================================
+local cooldowns = {}
+local wasSteal = {}
+
+-- ============================================================
+--  HEARTBEAT - DETECÇÃO E AÇÕES
+-- ============================================================
+RunService.Heartbeat:Connect(function()
+    if not autoDefense then return end
+
+    local now = tick()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p == LocalPlayer then continue end
+        local uid = p.UserId
+        local stealing = p:GetAttribute("StealingPlayer") == true
+
+        if stealing and not wasSteal[uid] then
+            wasSteal[uid] = true
+
+            if isInMyBase(p) then
+                if now - (cooldowns[uid] or 0) >= BALLOON_COOLDOWN then
+                    cooldowns[uid] = now
+
+                    print("[Divine] STEAL DETECTADO: " .. p.Name)
+                    print("[Divine] Full AP Protection: " .. tostring(fullApProtection))
+
+                    if fullApProtection then
+                        -- FULL AP PROTECTION: usa TODAS as ações
+                        print("[Divine] ⚡ EXECUTANDO FULL AP PROTECTION em: " .. p.Name)
+                        
+                        task.spawn(function()
+                            triggerBalloon(p)
+                            print("[Divine] 🎈 Balloon")
+                        end)
+                        task.wait(0.06)
+                        
+                        task.spawn(function()
+                            triggerRagdoll(p)
+                            print("[Divine] 🤸 Ragdoll")
+                        end)
+                        task.wait(0.06)
+                        
+                        task.spawn(function()
+                            triggerRocket(p)
+                            print("[Divine] 🚀 Rocket")
+                        end)
+                        task.wait(0.06)
+                        
+                        task.spawn(function()
+                            triggerJail(p)
+                            print("[Divine] 🔒 Jail")
+                        end)
+                        
+                        if useLaser then
+                            task.spawn(function()
+                                triggerLaser()
+                                print("[Divine] ⚡ Laser")
+                            end)
+                        end
+                        
+                        activateDivineMode()
+                    else
+                        -- MODO INDIVIDUAL
+                        print("[Divine] Modo Individual - Ação: " .. selectedAction)
+                        
+                        if selectedAction == "balloon" then
+                            task.spawn(function()
+                                triggerBalloon(p)
+                                print("[Divine] 🎈 Balloon")
+                            end)
+                        elseif selectedAction == "ragdoll" then
+                            task.spawn(function()
+                                triggerRagdoll(p)
+                                print("[Divine] 🤸 Ragdoll")
+                            end)
+                        elseif selectedAction == "rocket" then
+                            task.spawn(function()
+                                triggerRocket(p)
+                                print("[Divine] 🚀 Rocket")
+                            end)
+                        elseif selectedAction == "jail" then
+                            task.spawn(function()
+                                triggerJail(p)
+                                print("[Divine] 🔒 Jail")
+                            end)
+                        end
+                        
+                        if useLaser then
+                            task.spawn(function()
+                                triggerLaser()
+                                print("[Divine] ⚡ Laser")
+                            end)
+                        end
+                    end
+                end
+            end
+        elseif not stealing then
+            wasSteal[uid] = false
+        end
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+    cooldowns[p.UserId] = nil
+    wasSteal[p.UserId] = nil
+end)
+
+-- ============================================================
+-- DIVINE AUTO KICK + CONFIG SAVE
+-- COLE NO FINAL DO SCRIPT
+-- ============================================================
+
+local Config = getgenv().DIVINE_CONFIG or {
+    AutoDefense = false,
+    AutoKick = false,
+    UseLaser = true,
+    FullAP = false,
+    SelectedAction = "balloon"
+}
+
+getgenv().DIVINE_CONFIG = Config
+
+-- ============================================================
+-- AUMENTA A MAIN GUI
+-- ============================================================
+
+main.Size = UDim2.new(0, 230, 0, 122)
+
+-- Move a linha separadora um pouco
+sep.Size = UDim2.new(1, -20, 0, 1)
+
+-- ============================================================
+-- AUTO KICK NA MAIN
+-- ============================================================
+
+local autoKickRow = Instance.new("Frame")
+autoKickRow.Name = "AutoKickRow"
+autoKickRow.Size = UDim2.new(1, -28, 0, 32)
+autoKickRow.Position = UDim2.new(0, 14, 0, 82)
+autoKickRow.BackgroundTransparency = 1
+autoKickRow.Parent = main
+
+local autoKickLabel = Instance.new("TextLabel")
+autoKickLabel.Size = UDim2.new(1, -65, 1, 0)
+autoKickLabel.BackgroundTransparency = 1
+autoKickLabel.Text = "Auto Kick"
+autoKickLabel.TextColor3 = Config.AutoKick and C.white or C.grey
+autoKickLabel.TextSize = 12
+autoKickLabel.Font = Enum.Font.Gotham
+autoKickLabel.TextXAlignment = Enum.TextXAlignment.Left
+autoKickLabel.Parent = autoKickRow
+
+local autoKickBg = Instance.new("Frame")
+autoKickBg.Size = UDim2.new(0, 52, 0, 26)
+autoKickBg.Position = UDim2.new(1, -52, 0.5, -13)
+autoKickBg.BackgroundColor3 = Config.AutoKick and C.gold or C.dark
+autoKickBg.BorderSizePixel = 0
+autoKickBg.Parent = autoKickRow
+addCorner(autoKickBg, 99)
+
+local autoKickKnob = Instance.new("Frame")
+autoKickKnob.Size = UDim2.new(0, 20, 0, 20)
+autoKickKnob.Position = Config.AutoKick
+    and UDim2.new(0, 29, 0.5, -10)
+    or UDim2.new(0, 3, 0.5, -10)
+
+autoKickKnob.BackgroundColor3 = Config.AutoKick and C.white or C.knobOff
+autoKickKnob.BorderSizePixel = 0
+autoKickKnob.Parent = autoKickBg
+addCorner(autoKickKnob, 99)
+
+local autoKickButton = Instance.new("TextButton")
+autoKickButton.Size = UDim2.new(1, 0, 1, 0)
+autoKickButton.BackgroundTransparency = 1
+autoKickButton.Text = ""
+autoKickButton.Parent = autoKickBg
+
+local autoKick = Config.AutoKick
+
+local function updateAutoKick(state)
+    autoKick = state
+    Config.AutoKick = state
+
+    if state then
+        TweenService:Create(autoKickBg, twInfo, {
+            BackgroundColor3 = C.gold
+        }):Play()
+
+        TweenService:Create(autoKickKnob, twInfo, {
+            Position = UDim2.new(0, 29, 0.5, -10),
+            BackgroundColor3 = C.white
+        }):Play()
+
+        autoKickLabel.TextColor3 = C.white
+    else
+        TweenService:Create(autoKickBg, twInfo, {
+            BackgroundColor3 = C.dark
+        }):Play()
+
+        TweenService:Create(autoKickKnob, twInfo, {
+            Position = UDim2.new(0, 3, 0.5, -10),
+            BackgroundColor3 = C.knobOff
+        }):Play()
+
+        autoKickLabel.TextColor3 = C.grey
+    end
+end
+
+autoKickButton.MouseButton1Click:Connect(function()
+    updateAutoKick(not autoKick)
+end)
+
+-- ============================================================
+-- SALVAR AUTO DEFENSE
+-- ============================================================
+
+toggleBtn.MouseButton1Click:Connect(function()
+    Config.AutoDefense = not autoDefense
+end)
+
+-- ============================================================
+-- SALVAR LASER
+-- ============================================================
+
+laserBtn.MouseButton1Click:Connect(function()
+    Config.UseLaser = useLaser
+end)
+
+-- ============================================================
+-- SALVAR FULL AP
+-- ============================================================
+
+fullBtn.MouseButton1Click:Connect(function()
+    Config.FullAP = fullApProtection
+end)
+
+-- ============================================================
+-- SALVAR AÇÃO SELECIONADA
+-- ============================================================
+
+for actionName, data in pairs(actionButtons) do
+    if data.row then
+        local button = data.row:FindFirstChildWhichIsA("TextButton")
+
+        if button then
+            button.MouseButton1Click:Connect(function()
+                Config.SelectedAction = selectedAction
+            end)
+        end
+    end
+end
+
+-- ============================================================
+-- AUTO KICK
+-- ============================================================
+
+local kickScheduled = false
+
+local function protectedKick()
+    if not autoKick then return end
+    if kickScheduled then return end
+
+    kickScheduled = true
+
+    task.delay(0.35, function()
+        if autoKick then
+            pcall(function()
+                LocalPlayer:Kick("Protected")
+            end)
+        end
+
+        kickScheduled = false
+    end)
+end
+
+-- ============================================================
+-- WRAPPER DAS AÇÕES
+-- ============================================================
+
+local originalBalloon = triggerBalloon
+local originalRagdoll = triggerRagdoll
+local originalRocket = triggerRocket
+local originalJail = triggerJail
+local originalLaser = triggerLaser
+
+triggerBalloon = function(...)
+    local result = originalBalloon(...)
+    protectedKick()
+    return result
+end
+
+triggerRagdoll = function(...)
+    local result = originalRagdoll(...)
+    protectedKick()
+    return result
+end
+
+triggerRocket = function(...)
+    local result = originalRocket(...)
+    protectedKick()
+    return result
+end
+
+triggerJail = function(...)
+    local result = originalJail(...)
+    protectedKick()
+    return result
+end
+
+triggerLaser = function(...)
+    local result = originalLaser(...)
+    protectedKick()
+    return result
+end
+
+-- ============================================================
+-- RESTAURAR CONFIGS SALVAS
+-- ============================================================
+
+task.defer(function()
+
+    -- Auto Defense
+    if Config.AutoDefense then
+        setToggle(true)
+    end
+
+    -- Auto Kick
+    updateAutoKick(Config.AutoKick)
+
+    -- Laser
+    if Config.UseLaser ~= useLaser then
+        laserBtn:Activate()
+    end
+
+    -- Full AP
+    if Config.FullAP ~= fullApProtection then
+        fullBtn:Activate()
+    end
+
+    -- Ação selecionada
+    if Config.SelectedAction and actionButtons[Config.SelectedAction] then
+        local button = actionButtons[Config.SelectedAction].row
+            :FindFirstChildWhichIsA("TextButton")
+
+        if button then
+            button:Activate()
+        end
+    end
+
+end)
+
+print("[Divine] Auto Kick: " .. tostring(Config.AutoKick))
+print("[Divine] Configurações salvas carregadas!")
